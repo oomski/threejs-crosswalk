@@ -2,6 +2,9 @@ import * as THREE from "three";
 import getLayer from "./getLayer.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 
 const w = window.innerWidth;
@@ -115,6 +118,27 @@ scene.add(hemiLight);
 const ambient = new THREE.AmbientLight(0xffffff, 0.5);
 scene.add(ambient);
 
+// DIMMER: scale scene lighting and exposure (0 = dark, 1 = unchanged)
+const LIGHT_DIM = 0.5; // set between 0 and 1 to dim; e.g. 0.5 = half brightness
+hemiLight.intensity *= LIGHT_DIM;
+ambient.intensity *= LIGHT_DIM;
+// also reduce tone mapping exposure for overall scene dimming
+renderer.toneMappingExposure = Math.max(0.01, renderer.toneMappingExposure * LIGHT_DIM);
+
+// POSTPROCESSING: bloom
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomStrength = 0.3;   // increase for stronger glow
+const bloomRadius = 1.2;     // blur radius
+const bloomThreshold = 0.2;  // how bright pixels need to be to bloom
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  bloomStrength,
+  bloomRadius,
+  bloomThreshold
+);
+composer.addPass(bloomPass);
+
 // Sprites BG
 // const gradientBackground = getLayer({
 //   hue: 0.5,
@@ -145,7 +169,8 @@ function animate() {
 
   // update controls (damping) before render
   ctrls.update();
-  renderer.render(scene, camera);
+  // use composer to render with bloom
+  composer.render();
 }
 
 animate();
@@ -154,5 +179,7 @@ function handleWindowResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // update composer size for postprocessing
+  composer.setSize(window.innerWidth, window.innerHeight);
 }
 window.addEventListener('resize', handleWindowResize, false);
